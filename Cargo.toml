@@ -4,9 +4,9 @@ version = "0.3.1"
 edition = "2024"
 
 [dependencies]
-metsaval = {
+metsaval-core = {
     git = "https://github.com/jussinokelainen/metsavaluaatio-core.git",
-    tag = "1.0.0",
+    tag = "1.0.1",
 }
 color-eyre = "0.6.5"
 geo = "0.33.1"

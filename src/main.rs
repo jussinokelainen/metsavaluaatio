@@ -1,10 +1,10 @@
 use chrono::{Local, SubsecRound};
 use color_eyre::{Result, eyre::eyre};
 use geo::{HasDimensions, MultiPolygon};
-use metsaval::consts::{CYAN, GREEN, RED, RESET, YELLOW};
-use metsaval::consts::{EPSG_TM35FIN, EPSG_WGS84};
-use metsaval::flagger;
-use metsaval::model::Stand;
+use metsaval_core::consts::{CYAN, GREEN, RED, RESET, YELLOW};
+use metsaval_core::consts::{EPSG_TM35FIN, EPSG_WGS84};
+use metsaval_core::flagger;
+use metsaval_core::model::Stand;
 use proj::Proj;
 use serde::Deserialize;
 use std::{
@@ -153,7 +153,7 @@ async fn run(options: RunOptions) -> Result<()> {
         Some(tokio::spawn(async move {
             let start_t = Local::now().timestamp_millis();
             let path =
-                metsaval::metsakeskus::download_gpkg(&municipality, gpkg_download_dir).await?;
+                metsaval_core::metsakeskus::download_gpkg(&municipality, gpkg_download_dir).await?;
             let total_t = (Local::now().timestamp_millis() - start_t) as f64 / 1000.0;
             println!(
                 "{GREEN}GeoPackage valmis{RESET} ({total_t:.1} s): {}",
@@ -171,24 +171,24 @@ async fn run(options: RunOptions) -> Result<()> {
 
     println!(
         "Geometriatyyppi: {}",
-        metsaval::geo_utils::geometry_type(&property_geometry)
+        metsaval_core::geo_utils::geometry_type(&property_geometry)
     );
     println!(
         "Pinta-ala: {CYAN}{:.3} ha{RESET}",
-        metsaval::geo_utils::area_m2(&property_geometry) / 10_000.0
+        metsaval_core::geo_utils::area_m2(&property_geometry) / 10_000.0
     );
 
     // Haetaan WFS-osoite kerran; molemmat kutsut käyttävät samaa.
-    let wfs_url = metsaval::consts::stand_wfs_url();
+    let wfs_url = metsaval_core::consts::stand_wfs_url();
 
     // Metsävarakuviot Metsäkeskuksen WFS:stä
-    let stand_layers = metsaval::wfs::get_layers(&wfs_url).await?;
+    let stand_layers = metsaval_core::wfs::get_layers(&wfs_url).await?;
     println!("Metsävarakerroksia löytyi: {}", stand_layers.len());
 
-    let stand_layer = metsaval::wfs::select_stand_layer(&stand_layers)?;
+    let stand_layer = metsaval_core::wfs::select_stand_layer(&stand_layers)?;
     println!("Käytettävä metsävaralayer on {stand_layer}");
 
-    let bounds = metsaval::geo_utils::bounds(&property_geometry)
+    let bounds = metsaval_core::geo_utils::bounds(&property_geometry)
         .ok_or_else(|| color_eyre::eyre::eyre!("Kiinteistön geometria on tyhjä."))?;
     let bbox = format_bbox(bounds);
 
@@ -196,13 +196,13 @@ async fn run(options: RunOptions) -> Result<()> {
     println!("{bbox}");
 
     let stand_features =
-        metsaval::wfs::get_features_bbox(&wfs_url, &stand_layer, &bbox, EPSG_TM35FIN, 10_000)
+        metsaval_core::wfs::get_features_bbox(&wfs_url, &stand_layer, &bbox, EPSG_TM35FIN, 10_000)
             .await?;
     println!("BBOX-alueelta löytyi: {} kuviota", stand_features.len());
 
     let stands: Vec<Stand> = stand_features
         .iter()
-        .filter_map(|feature| metsaval::geo_utils::clip_stand(feature, &property_geometry))
+        .filter_map(|feature| metsaval_core::geo_utils::clip_stand(feature, &property_geometry))
         .collect();
 
     println!(
@@ -224,20 +224,20 @@ async fn run(options: RunOptions) -> Result<()> {
     };
 
     let (strata, stand_summaries) =
-        metsaval::metsakeskus::read_trees_async(gpkg_path, stand_ids).await?;
+        metsaval_core::metsakeskus::read_trees_async(gpkg_path, stand_ids).await?;
 
     // Arvon laskenta
-    let species_summary = metsaval::valuation::build_species_summary(&strata, &stands)?;
-    let timber_values = metsaval::valuation::build_timber_values(&species_summary);
+    let species_summary = metsaval_core::valuation::build_species_summary(&strata, &stands)?;
+    let timber_values = metsaval_core::valuation::build_timber_values(&species_summary);
     let stand_values =
-        metsaval::valuation::build_stand_values(&species_summary, &stand_summaries, &stands);
-    let raw_rows = metsaval::valuation::build_raw_rows(&strata, &stands, &stand_summaries)?;
-    let fixed_costs = metsaval::valuation::build_fixed_costs(&stand_values);
-    let totals = metsaval::valuation::compute_totals(&stands, &stand_values);
+        metsaval_core::valuation::build_stand_values(&species_summary, &stand_summaries, &stands);
+    let raw_rows = metsaval_core::valuation::build_raw_rows(&strata, &stands, &stand_summaries)?;
+    let fixed_costs = metsaval_core::valuation::build_fixed_costs(&stand_values);
+    let totals = metsaval_core::valuation::compute_totals(&stands, &stand_values);
 
     // Tulostus
     let summary_str =
-        metsaval::valuation::create_dataset_summary(&stand_values, &fixed_costs, &totals);
+        metsaval_core::valuation::create_dataset_summary(&stand_values, &fixed_costs, &totals);
     println!("{summary_str}");
 
     // Kysy käyttäjältä luodaanko tiedostot
@@ -263,13 +263,13 @@ async fn run(options: RunOptions) -> Result<()> {
     // tulokset vasta, kun molemmat ovat valmiita. `stand_values` on
     // molempien tehtävien tarpeessa, joten siitä otetaan kopio.
     let (kml_result, excel_result) = tokio::join!(
-        metsaval::maps::generate_and_write_kml(
+        metsaval_core::maps::generate_and_write_kml(
             stand_features,
             property_geometry,
             stand_values.clone(),
             kml_file,
         ),
-        metsaval::excel::export_async(
+        metsaval_core::excel::export_async(
             excel_file,
             totals,
             stand_values,
@@ -316,9 +316,9 @@ async fn run(options: RunOptions) -> Result<()> {
     // Avaa selain kartan luonti sivulla
     let maps_url = "https://www.google.com/mymaps";
     if options.open_browser {
-        metsaval::maps::open_browser(maps_url);
+        metsaval_core::maps::open_browser(maps_url);
     } else {
-        metsaval::maps::print_maps_url(maps_url);
+        metsaval_core::maps::print_maps_url(maps_url);
     }
 
     Ok(())
@@ -396,7 +396,7 @@ fn ask_confirmation_from<R: BufRead, W: Write>(reader: &mut R, writer: &mut W) -
 /// palstojen määrän
 async fn get_property_geometry(property_id: &str, api_key: &str) -> Result<(MultiPolygon, usize)> {
     // Kiinteistön palstat MML:stä
-    let property_features = metsaval::mml::get_property_features(property_id, api_key).await?;
+    let property_features = metsaval_core::mml::get_property_features(property_id, api_key).await?;
     let property_geometry = combine_property_geometries(property_id, &property_features)?;
 
     Ok((property_geometry, property_features.len()))
@@ -414,7 +414,7 @@ fn combine_property_geometries(
 
     let mut geometries_wgs84 = Vec::new();
     for feature in property_features {
-        if let Some(geometry) = metsaval::geo_utils::feature_to_multipolygon(feature)
+        if let Some(geometry) = metsaval_core::geo_utils::feature_to_multipolygon(feature)
             && !geometry.is_empty()
         {
             geometries_wgs84.push(geometry);
@@ -427,8 +427,11 @@ fn combine_property_geometries(
 
     // Yhdistetään kaikki palstat ja muutetaan ETRS-TM35FINiin.
     let to_tm35 = Proj::new_known_crs(EPSG_WGS84, EPSG_TM35FIN, None)?;
-    let property_wgs84 = metsaval::geo_utils::union_all(&geometries_wgs84);
-    Ok(metsaval::geo_utils::transform(&property_wgs84, &to_tm35))
+    let property_wgs84 = metsaval_core::geo_utils::union_all(&geometries_wgs84);
+    Ok(metsaval_core::geo_utils::transform(
+        &property_wgs84,
+        &to_tm35,
+    ))
 }
 
 fn config_file_path() -> Option<PathBuf> {
@@ -883,12 +886,12 @@ mod tests {
 
         assert!(!geometry.is_empty());
         assert_eq!(
-            metsaval::geo_utils::geometry_type(&geometry),
+            metsaval_core::geo_utils::geometry_type(&geometry),
             "MultiPolygon"
         );
 
         // Koordinaatit on muutettu ETRS-TM35FINiin
-        let (min_x, min_y, max_x, max_y) = metsaval::geo_utils::bounds(&geometry).unwrap();
+        let (min_x, min_y, max_x, max_y) = metsaval_core::geo_utils::bounds(&geometry).unwrap();
         assert!(
             (100_000.0..=800_000.0).contains(&min_x) && (100_000.0..=800_000.0).contains(&max_x),
             "TM35FIN x-koordinaatit: {min_x}..{max_x}"
