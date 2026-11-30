@@ -1,9 +1,10 @@
+mod flagger;
+
 use chrono::{Local, SubsecRound};
 use color_eyre::{Result, eyre::eyre};
 use geo::{HasDimensions, MultiPolygon};
 use metsaval_core::consts::{CYAN, GREEN, RED, RESET, YELLOW};
 use metsaval_core::consts::{EPSG_TM35FIN, EPSG_WGS84};
-use metsaval_core::flagger;
 use metsaval_core::model::Stand;
 use proj::Proj;
 use serde::Deserialize;
